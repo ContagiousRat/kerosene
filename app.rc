@@ -1,0 +1,13 @@
+// No application icon - Windows uses the default .exe icon.
+#include "resource.h"
+#include "winres.h"
+
+IDR_FONT_REG  RCDATA "assets\\fonts\\Inter-Regular.ttf"
+IDR_FONT_SEMI RCDATA "assets\\fonts\\Inter-SemiBold.ttf"
+IDR_FONT_BOLD RCDATA "assets\\fonts\\Inter-Bold.ttf"
+IDR_NL_INTER_MED RCDATA "assets\\fonts\\neverlose\\Inter-Medium.ttf"
+IDR_NL_FA_SOLID RCDATA "assets\\fonts\\neverlose\\fa-solid-900.ttf"
+IDR_NL_SPACE_GROTESK RCDATA "assets\\fonts\\neverlose\\SpaceGrotesk-SemiBold.ttf"
+IDR_NL_FA_BRANDS RCDATA "assets\\fonts\\neverlose\\fa-brands-400.ttf"
+IDR_NL_MUSEO RCDATA "assets\\fonts\\neverlose\\MuseoSansCyrl-700.ttf"
+IDR_NL_SST_BOLD RCDATA "assets\\fonts\\neverlose\\SSTBold.TTF"

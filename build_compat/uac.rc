@@ -1,0 +1,4 @@
+// MinGW-only resource: embed the requireAdministrator manifest into the exe.
+// MSVC builds already generate an equivalent manifest via the .vcxproj, so this
+// file is intentionally only wired into the Ninja/MinGW build.
+1 24 "build_compat\\app.manifest"
