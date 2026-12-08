@@ -320,8 +320,12 @@ static void panel_rage(int side, float width)
     mod_keybind("kb_vh", &Globals::Settings::VoidHide_Key, &Globals::Settings::VoidHide_Mode, KbOrder::HoldToggle);
     egui::checkbox("Void Spam", &Globals::Settings::VoidSpam_Enabled);
     mod_keybind("kb_vs", &Globals::Settings::VoidSpam_Key, &Globals::Settings::VoidSpam_Mode, KbOrder::HoldToggle);
-    if (Globals::Settings::VoidSpam_Enabled)
-      egui::slider_float("Spam Speed", &Globals::Settings::VoidSpam_Speed, 1.f, 100.f, "%.0f");
+    if (Globals::Settings::VoidSpam_Enabled) {
+      egui::slider_float("Cycle Interval (ms)", &Globals::Settings::VoidSpam_Interval, 100.f, 5000.f, "%.0f");
+      egui::slider_float("Click Interval (ms)", &Globals::Settings::VoidSpam_Click_Interval, 10.f, 250.f, "%.0f");
+      egui::slider_float("Attack Duration (ms)", &Globals::Settings::VoidSpam_Attack_Duration, 50.f, 1000.f, "%.0f");
+      egui::slider_float("Target Height", &Globals::Settings::VoidSpam_Target_Height, -20.f, 20.f, "%.1f");
+    }
     egui::checkbox("Bush Hide", &Globals::Settings::BushHide_Enabled);
     mod_keybind("kb_bh", &Globals::Settings::BushHide_Key, &Globals::Settings::BushHide_Mode, KbOrder::HoldToggle);
     if (Globals::Settings::BushHide_Enabled) {
