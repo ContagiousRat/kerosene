@@ -11,7 +11,7 @@ extern "C" intptr_t Driver_ReadVirtualMemory(
     PVOID BaseAddress,
     PVOID Buffer,
     ULONG NumberOfBytesToRead,
-    PULONG NumberOfBytesRead
+    PSIZE_T NumberOfBytesRead
 );
 
 extern "C" intptr_t Driver_WriteVirtualMemory(
@@ -19,7 +19,7 @@ extern "C" intptr_t Driver_WriteVirtualMemory(
     PVOID BaseAddress,
     PVOID Buffer,
     ULONG NumberOfBytesToWrite,
-    PULONG NumberOfBytesWritten
+    PSIZE_T NumberOfBytesWritten
 );
 
 union RbxStringData {
