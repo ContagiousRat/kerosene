@@ -515,11 +515,25 @@ void RunService()
                 {
                     if (hide_on)
                         Pull_Out(prim, hide_last, hide_have);
-                    if (spam_on)
-                        Pull_Out(prim, spam_last, spam_have);
+                    if (spam_on || spam_waiting_ground)
+                        Write_Teleport(prim, spam_last, spam_original_rotation);
+                }
+                if (spam_gravity_active && spam_gravity_address)
+                {
+                    Driver->Write<float>(spam_gravity_address, spam_original_gravity);
+                    spam_gravity_active = false;
+                }
+                if (!spam_noclip_restored)
+                {
+                    Restore_Local_Noclip(spam_collision_flags);
+                    spam_noclip_restored = true;
                 }
                 hide_on = false;
                 spam_on = false;
+                spam_waiting_ground = false;
+                spam_ground_set = false;
+                spam_restoring = false;
+                spam_attack_phase = false;
                 hide_prev = Key_Down(Globals::Settings::VoidHide_Key);
                 spam_prev = Key_Down(Globals::Settings::VoidSpam_Key);
                 if (Globals::Settings::VoidHide_Mode != 1 && !hide_prev)
@@ -784,8 +798,28 @@ void RunService()
         }
         catch (...)
         {
+            if (spam_gravity_active && spam_gravity_address)
+            {
+                Driver->Write<float>(spam_gravity_address, spam_original_gravity);
+                spam_gravity_active = false;
+            }
+            if (!spam_noclip_restored)
+            {
+                Restore_Local_Noclip(spam_collision_flags);
+                spam_noclip_restored = true;
+            }
+            std::uint64_t restore_primitive = 0;
+            if (spam_on || spam_waiting_ground)
+            {
+                if (Resolve_Prim(restore_primitive))
+                    Write_Teleport(restore_primitive, spam_last, spam_original_rotation);
+            }
             hide_on = false;
             spam_on = false;
+            spam_waiting_ground = false;
+            spam_ground_set = false;
+            spam_restoring = false;
+            spam_attack_phase = false;
             hide_toggle = false;
             spam_toggle = false;
             Globals::Settings::VoidHide_Key_Active.store(false);
