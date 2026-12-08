@@ -12,6 +12,9 @@
 #include <cstdint>
 #include <cmath>
 #include <algorithm>
+#include <vector>
+#include <unordered_set>
+#include <limits>
 
 #include "Globals.hxx"
 #include "Engine/Engine.h"
@@ -215,6 +218,199 @@ namespace
         Write_Vel(prim, kZero);
         Write_Vel(prim, kZero);
     }
+
+    struct SavedCollisionFlag
+    {
+        std::uint64_t primitive = 0;
+        std::uint8_t flags = 0;
+    };
+
+    std::uint64_t Workspace_Address()
+    {
+        if (!Ok_Ptr(Globals::Datamodel.Address))
+            return 0;
+        return Driver->Read<std::uint64_t>(
+            Globals::Datamodel.Address + Offsets::DataModel::Workspace);
+    }
+
+    bool Find_Ground_Surface(const SDK::Vector3& origin, SDK::Vector3& stand_position)
+    {
+        const std::uint64_t workspace_address = Workspace_Address();
+        if (!Ok_Ptr(workspace_address))
+            return false;
+
+        std::unordered_set<std::uint64_t> local_parts;
+        if (Ok_Ptr(Globals::LocalPlayer.Character.Address))
+        {
+            std::vector<SDK::Instance> pending{ SDK::Instance(Globals::LocalPlayer.Character.Address) };
+            std::size_t walked = 0;
+            while (!pending.empty() && walked < 4096)
+            {
+                SDK::Instance item = pending.back();
+                pending.pop_back();
+                ++walked;
+                if (!Ok_Ptr(item.Address))
+                    continue;
+                local_parts.insert(item.Address);
+                for (const auto& child : item.Children())
+                    if (Ok_Ptr(child.Address))
+                        pending.push_back(child);
+            }
+        }
+
+        std::vector<SDK::Instance> pending;
+        try { pending = SDK::Instance(workspace_address).Children(); }
+        catch (...) { return false; }
+
+        float nearest_drop = (std::numeric_limits<float>::max)();
+        bool found = false;
+        std::size_t scanned = 0;
+        while (!pending.empty() && scanned < 60000)
+        {
+            SDK::Instance item = pending.back();
+            pending.pop_back();
+            if (!Ok_Ptr(item.Address))
+                continue;
+            ++scanned;
+            try
+            {
+                const std::string cls = item.Class();
+                if (cls.find("Part") != std::string::npos &&
+                    local_parts.find(item.Address) == local_parts.end())
+                {
+                    const std::uint64_t primitive = Driver->Read<std::uint64_t>(
+                        item.Address + Offsets::BasePart::Primitive);
+                    if (Ok_Ptr(primitive))
+                    {
+                        const SDK::Vector3 size = Driver->Read<SDK::Vector3>(
+                            primitive + Offsets::Primitive::Size);
+                        const float transparency = Driver->Read<float>(
+                            item.Address + Offsets::BasePart::Transparency);
+                        const std::uint8_t flags = Driver->Read<std::uint8_t>(
+                            primitive + Offsets::Primitive::Flags);
+                        if (size.x >= 6.f && size.y >= 4.5f && size.z >= 3.f &&
+                            transparency < 1.f &&
+                            (flags & Offsets::PrimitiveFlags::CanCollide) != 0)
+                        {
+                            const SDK::Vector3 pos = Read_Pos(primitive);
+                            const float top = pos.y + size.y * 0.5f;
+                            const float drop = origin.y - top;
+                            const bool covers = std::fabs(origin.x - pos.x) <= size.x * 0.5f &&
+                                std::fabs(origin.z - pos.z) <= size.z * 0.5f;
+                            if (covers && drop >= -2.f && drop <= 1000.f && drop < nearest_drop)
+                            {
+                                nearest_drop = drop;
+                                stand_position = { origin.x, top + 3.f, origin.z };
+                                found = true;
+                            }
+                        }
+                    }
+                }
+                for (const auto& child : item.Children())
+                    if (Ok_Ptr(child.Address) && scanned + pending.size() < 60000)
+                        pending.push_back(child);
+            }
+            catch (...) {}
+        }
+        return found;
+    }
+
+    bool Local_Grounded()
+    {
+        std::uint64_t humanoid = Globals::LocalPlayer.Humanoid.Address;
+        if (!Ok_Ptr(humanoid) && Ok_Ptr(Globals::LocalPlayer.Character.Address))
+            humanoid = SDK::Instance(Globals::LocalPlayer.Character.Address)
+                .Find_First_Child(XS("Humanoid").c_str()).Address;
+        return Ok_Ptr(humanoid) &&
+            Driver->Read<int>(humanoid + Offsets::Humanoid::FloorMaterial) != 0;
+    }
+
+    bool Read_Gravity(float& gravity, std::uint64_t& gravity_address)
+    {
+        const std::uint64_t workspace = Workspace_Address();
+        if (!Ok_Ptr(workspace))
+            return false;
+        const std::uint64_t world = Driver->Read<std::uint64_t>(
+            workspace + Offsets::Workspace::World);
+        if (!Ok_Ptr(world))
+            return false;
+        gravity_address = world + Offsets::World::Gravity;
+        gravity = Driver->Read<float>(gravity_address);
+        return std::isfinite(gravity) && gravity >= 0.f && gravity <= 1000.f;
+    }
+
+    void Write_Teleport(std::uint64_t primitive, const SDK::Vector3& position,
+        const SDK::Matrix3& rotation)
+    {
+        if (!Ok_Ptr(primitive) || !Is_Real_Pos(position))
+            return;
+        Driver->Write<SDK::Vector3>(primitive + Offsets::Primitive::Position, position);
+        Driver->Write<SDK::Matrix3>(primitive + Offsets::Primitive::Rotation, rotation);
+        Driver->Write<SDK::Vector3>(primitive + Offsets::Primitive::AssemblyLinearVelocity, kZero);
+        Driver->Write<SDK::Vector3>(primitive + Offsets::Primitive::AssemblyAngularVelocity, kZero);
+    }
+
+    SDK::Matrix3 Rotate_Sideways(const SDK::Matrix3& original)
+    {
+        const float cs = 0.f;
+        const float sn = 1.f;
+        const float rz[9] = { cs, -sn, 0.f, sn, cs, 0.f, 0.f, 0.f, 1.f };
+        SDK::Matrix3 result{};
+        for (int row = 0; row < 3; ++row)
+            for (int col = 0; col < 3; ++col)
+                for (int k = 0; k < 3; ++k)
+                    result.data[row * 3 + col] += original.data[row * 3 + k] * rz[k * 3 + col];
+        return result;
+    }
+
+    void Set_Local_Noclip(bool enabled, std::vector<SavedCollisionFlag>& saved)
+    {
+        if (!Ok_Ptr(Globals::LocalPlayer.Character.Address))
+            return;
+        std::vector<SDK::Instance> pending{ SDK::Instance(Globals::LocalPlayer.Character.Address) };
+        std::size_t walked = 0;
+        while (!pending.empty() && walked < 4096)
+        {
+            SDK::Instance item = pending.back();
+            pending.pop_back();
+            ++walked;
+            if (!Ok_Ptr(item.Address))
+                continue;
+            const std::string cls = item.Class();
+            if (cls.find("Part") != std::string::npos)
+            {
+                const std::uint64_t primitive = Driver->Read<std::uint64_t>(
+                    item.Address + Offsets::BasePart::Primitive);
+                if (Ok_Ptr(primitive))
+                {
+                    std::uint8_t flags = Driver->Read<std::uint8_t>(
+                        primitive + Offsets::Primitive::Flags);
+                    if (enabled)
+                    {
+                        const auto it = std::find_if(saved.begin(), saved.end(),
+                            [primitive](const SavedCollisionFlag& x) { return x.primitive == primitive; });
+                        if (it == saved.end())
+                            saved.push_back({ primitive, flags });
+                        flags &= ~static_cast<std::uint8_t>(Offsets::PrimitiveFlags::CanCollide);
+                        Driver->Write<std::uint8_t>(primitive + Offsets::Primitive::Flags, flags);
+                    }
+                }
+            }
+            for (const auto& child : item.Children())
+                if (Ok_Ptr(child.Address))
+                    pending.push_back(child);
+        }
+    }
+
+    void Restore_Local_Noclip(std::vector<SavedCollisionFlag>& saved)
+    {
+        for (const auto& item : saved)
+            if (Ok_Ptr(item.primitive))
+                Driver->Write<std::uint8_t>(
+                    item.primitive + Offsets::Primitive::Flags, item.flags);
+        saved.clear();
+    }
+
 }
 
 void RunService()
@@ -230,6 +426,23 @@ void RunService()
     bool hide_prev = false;
     bool spam_prev = false;
     bool spam_attack_phase = false;
+    bool spam_waiting_ground = false;
+    bool spam_ground_set = false;
+    bool spam_gravity_active = false;
+    bool spam_restoring = false;
+    bool spam_noclip_restored = true;
+    int spam_return_stable = 0;
+    std::uint64_t spam_gravity_address = 0;
+    float spam_original_gravity = 196.2f;
+    SDK::Vector3 spam_ground_position{};
+    SDK::Vector3 spam_intermission_position{};
+    SDK::Matrix3 spam_original_rotation{};
+    SDK::Matrix3 spam_active_rotation{};
+    std::vector<SavedCollisionFlag> spam_collision_flags;
+    auto spam_ground_time = std::chrono::steady_clock::now();
+    auto spam_next_ground_search = spam_ground_time;
+    auto spam_restore_start = spam_ground_time;
+    auto spam_restore_started = spam_ground_time;
     auto spam_phase_start = std::chrono::steady_clock::now();
     auto spam_next_click = spam_phase_start;
 
@@ -269,9 +482,22 @@ void RunService()
             {
                 spam_toggle = false;
                 spam_prev = false;
-                if (have_prim && spam_on)
-                    Pull_Out(prim, spam_have ? spam_last : hide_last, spam_have || hide_have);
+                if (spam_gravity_active && spam_gravity_address)
+                {
+                    Driver->Write<float>(spam_gravity_address, spam_original_gravity);
+                    spam_gravity_active = false;
+                }
+                if (!spam_noclip_restored)
+                {
+                    Restore_Local_Noclip(spam_collision_flags);
+                    spam_noclip_restored = true;
+                }
+                if (have_prim && (spam_on || spam_waiting_ground))
+                    Write_Teleport(prim, spam_last, spam_original_rotation);
                 spam_on = false;
+                spam_waiting_ground = false;
+                spam_ground_set = false;
+                spam_restoring = false;
                 spam_attack_phase = false;
             }
 
@@ -335,97 +561,168 @@ void RunService()
                 Globals::Settings::VoidSpam_Mode,
                 spam_toggle, spam_prev);
 
-            // Voidspam uses Kerosene's VoidHide-style out-of-world position
-            // between attacks. Attack selection is strictly the current aimbot UID.
+            // Obscyra-style setup: stand on the nearest floor, wait for grounded,
+            // then lie sideways 5.5 studs below it with gravity and collisions disabled.
             if (want_spam)
             {
                 const auto now = std::chrono::steady_clock::now();
-                if (!spam_on)
+                if (!spam_on && !spam_waiting_ground)
                 {
-                    const SDK::Vector3 cur = Read_Pos(prim);
-                    if (Is_Real_Pos(cur))
+                    spam_last = Read_Pos(prim);
+                    spam_have = Is_Real_Pos(spam_last);
+                    spam_original_rotation = Driver->Read<SDK::Matrix3>(
+                        prim + Offsets::Primitive::Rotation);
+                    spam_active_rotation = spam_original_rotation;
+                    spam_waiting_ground = spam_have;
+                    spam_ground_set = false;
+                    spam_next_ground_search = now;
+                }
+
+                if (spam_waiting_ground && !spam_on && now >= spam_next_ground_search)
+                {
+                    SDK::Vector3 current_position = Read_Pos(prim);
+                    if (!spam_ground_set && Find_Ground_Surface(current_position, spam_ground_position))
                     {
-                        spam_last = cur;
-                        spam_have = true;
+                        spam_ground_set = true;
+                        spam_ground_time = now;
                     }
-                    spam_on = true;
-                    spam_attack_phase = false;
-                    spam_phase_start = now;
-                    spam_next_click = now;
-                }
+                    if (spam_ground_set)
+                        Write_Teleport(prim, spam_ground_position, spam_original_rotation);
 
-                float cycle_ms = Globals::Settings::VoidSpam_Interval;
-                float attack_ms = Globals::Settings::VoidSpam_Attack_Duration;
-                float click_ms = Globals::Settings::VoidSpam_Click_Interval;
-                if (cycle_ms < 100.f) cycle_ms = 100.f;
-                if (cycle_ms > 5000.f) cycle_ms = 5000.f;
-                if (attack_ms < 50.f) attack_ms = 50.f;
-                if (attack_ms > 1000.f) attack_ms = 1000.f;
-                if (click_ms < 10.f) click_ms = 10.f;
-                if (click_ms > 250.f) click_ms = 250.f;
-
-                bool entered_attack_phase = false;
-                if (!spam_attack_phase &&
-                    std::chrono::duration<float, std::milli>(now - spam_phase_start).count() >= cycle_ms)
-                {
-                    spam_attack_phase = true;
-                    entered_attack_phase = true;
-                    spam_phase_start = now;
-                    spam_next_click = now + std::chrono::milliseconds(100);
-                }
-                else if (spam_attack_phase &&
-                    std::chrono::duration<float, std::milli>(now - spam_phase_start).count() >= attack_ms)
-                {
-                    spam_attack_phase = false;
-                    spam_phase_start = now;
-                }
-
-                if (!Resolve_Prim(prim))
-                {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(20));
-                    continue;
-                }
-
-                if (spam_attack_phase)
-                {
-                    // Re-enter the world at the saved position first, then ease
-                    // the CFrame position toward the current target while
-                    // retaining the character's existing rotation.
-                    if (entered_attack_phase && spam_have)
-                        Write_Pos(prim, spam_last);
-
-                    SDK::Vector3 target_position{};
-                    if (Get_Aim_Target_Position(target_position))
+                    if (spam_ground_set &&
+                        now - spam_ground_time >= std::chrono::milliseconds(150) &&
+                        std::fabs(current_position.y - spam_ground_position.y) <= 2.5f &&
+                        Local_Grounded())
                     {
-                        target_position.y += Globals::Settings::VoidSpam_Target_Height;
-                        Write_Pos_Smooth(prim, target_position, 0.18f);
-                        Write_Vel(prim, kZero);
+                        spam_last = Read_Pos(prim);
+                        spam_original_rotation = Driver->Read<SDK::Matrix3>(
+                            prim + Offsets::Primitive::Rotation);
+                        spam_active_rotation = Rotate_Sideways(spam_original_rotation);
+                        spam_intermission_position = spam_last;
+                        spam_intermission_position.y -= 5.5f;
 
-                        if (now >= spam_next_click)
+                        if (Read_Gravity(spam_original_gravity, spam_gravity_address))
                         {
-                            Emulate_Left_Click();
-                            spam_next_click = now + std::chrono::milliseconds((int)click_ms);
+                            if (spam_original_gravity <= 0.f)
+                                spam_original_gravity = 196.2f;
+                            Driver->Write<float>(spam_gravity_address, 0.f);
+                            spam_gravity_active = true;
+                        }
+                        spam_collision_flags.clear();
+                        Set_Local_Noclip(true, spam_collision_flags);
+                        spam_noclip_restored = false;
+                        Write_Teleport(prim, spam_intermission_position, spam_active_rotation);
+                        spam_waiting_ground = false;
+                        spam_on = true;
+                        spam_attack_phase = false;
+                        spam_phase_start = now;
+                        spam_next_click = now + std::chrono::milliseconds(100);
+                    }
+                    if (spam_ground_set && now - spam_ground_time > std::chrono::milliseconds(1500))
+                        spam_ground_set = false;
+                    spam_next_ground_search = now + std::chrono::milliseconds(100);
+                }
+
+                if (spam_on)
+                {
+                    const float interval_ms = std::clamp(
+                        Globals::Settings::VoidSpam_Interval, 100.f, 5000.f);
+                    const auto elapsed = now - spam_phase_start;
+
+                    if (!spam_attack_phase &&
+                        elapsed >= std::chrono::milliseconds(static_cast<int>(interval_ms)))
+                    {
+                        spam_attack_phase = true;
+                        spam_phase_start = now;
+                        spam_next_click = now + std::chrono::milliseconds(100);
+                    }
+                    else if (spam_attack_phase && elapsed >= std::chrono::milliseconds(300))
+                    {
+                        spam_attack_phase = false;
+                        spam_phase_start = now;
+                    }
+
+                    if (spam_attack_phase)
+                    {
+                        SDK::Vector3 target_position{};
+                        if (Get_Aim_Target_Position(target_position))
+                        {
+                            target_position.y += Globals::Settings::VoidSpam_Target_Height;
+                            Write_Teleport(prim, target_position, spam_active_rotation);
+                            if (now >= spam_next_click)
+                            {
+                                Emulate_Left_Click();
+                                spam_next_click = now + std::chrono::milliseconds(50);
+                            }
                         }
                     }
+                    else
+                    {
+                        Write_Teleport(prim, spam_intermission_position, spam_active_rotation);
+                    }
                 }
-                else
+                else if (!spam_waiting_ground)
                 {
-                    const SDK::Vector3 hidden_position{
-                        spam_last.x + kPush,
-                        spam_last.y + kPush,
-                        spam_last.z + kPush
-                    };
-                    Write_Pos(prim, hidden_position);
-                    Write_Vel(prim, kZero);
+                    spam_waiting_ground = true;
+                    spam_next_ground_search = now;
                 }
 
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
-            else if (spam_on)
+            else if (spam_waiting_ground || spam_on)
             {
-                Pull_Out(prim, spam_last, spam_have);
-                spam_on = false;
-                spam_attack_phase = false;
+                // Cancel setup or restore from the hidden phase. Restore physics first,
+                // then repeatedly write the saved standing position until verified.
+                if (spam_gravity_active && spam_gravity_address)
+                {
+                    Driver->Write<float>(spam_gravity_address, spam_original_gravity);
+                    spam_gravity_active = false;
+                }
+                if (!spam_noclip_restored)
+                {
+                    Restore_Local_Noclip(spam_collision_flags);
+                    spam_noclip_restored = true;
+                }
+                if (!spam_restoring)
+                {
+                    spam_restoring = true;
+                    spam_restore_start = now;
+                    spam_restore_started = now;
+                    spam_return_stable = 0;
+                }
+
+                Write_Teleport(prim, spam_last, spam_original_rotation);
+                const SDK::Vector3 actual = Read_Pos(prim);
+                const SDK::Vector3 velocity = Driver->Read<SDK::Vector3>(
+                    prim + Offsets::Primitive::AssemblyLinearVelocity);
+                const bool position_ok = std::fabs(actual.x - spam_last.x) <= 2.f &&
+                    std::fabs(actual.z - spam_last.z) <= 2.f &&
+                    std::fabs(actual.y - spam_last.y) <= 3.5f;
+                const bool velocity_ok = std::fabs(velocity.x) <= 1.5f &&
+                    std::fabs(velocity.y) <= 1.5f && std::fabs(velocity.z) <= 1.5f;
+                if (now - spam_restore_start >= std::chrono::milliseconds(500))
+                {
+                    if (position_ok && Local_Grounded() && velocity_ok)
+                        ++spam_return_stable;
+                    else
+                        spam_return_stable = 0;
+                    if (spam_return_stable >= 3 ||
+                        (position_ok && now - spam_restore_started >= std::chrono::seconds(2)))
+                    {
+                        spam_on = false;
+                        spam_waiting_ground = false;
+                        spam_ground_set = false;
+                        spam_restoring = false;
+                        spam_attack_phase = false;
+                        spam_have = false;
+                        spam_return_stable = 0;
+                    }
+                    else
+                    {
+                        spam_restore_start = now;
+                    }
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
             else if (want_hide)
             {
