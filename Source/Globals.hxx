@@ -583,9 +583,7 @@ namespace Globals {
 		inline int VoidSpam_Key = 0;
 		inline int VoidSpam_Mode = 0; // 0 hold, 1 toggle
 		inline float VoidSpam_Interval = 1000.f; // time between attack phases (ms)
-		inline float VoidSpam_Click_Interval = 50.f;
-		inline float VoidSpam_Attack_Duration = 300.f;
-		inline float VoidSpam_Target_Height = 0.f;
+		inline float VoidSpam_Target_Height = 2.f;
 		inline std::atomic<bool> VoidSpam_Key_Active = false;
 
 		inline bool BushHide_Enabled = false;
@@ -1040,9 +1038,7 @@ namespace Globals {
 			VoidSpam_Key = 0;
 			VoidSpam_Mode = 0;
 			VoidSpam_Interval = 1000.f;
-			VoidSpam_Click_Interval = 50.f;
-			VoidSpam_Attack_Duration = 300.f;
-			VoidSpam_Target_Height = 0.f;
+			VoidSpam_Target_Height = 2.f;
 			VoidSpam_Key_Active.store(false);
 
 			BushHide_Enabled = false;
