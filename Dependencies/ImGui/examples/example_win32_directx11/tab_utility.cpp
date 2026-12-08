@@ -55,6 +55,8 @@ namespace {
     bool autoshoot_key_prev[0x100] = {};
     bool inv_key_awaiting = false;
     bool inv_key_prev[0x100] = {};
+    bool ragebot_key_awaiting = false;
+    bool ragebot_key_prev[0x100] = {};
 
   // Selected skin index into GetSkinNamesForWeapon() list per weapon slot (0=none).
     int skin_sel[3] = {};
@@ -1314,8 +1316,6 @@ void ui::tabs::utility(const TabCategory tab)
             ui::align_toggle_row();
         ImGui::Checkbox(XS("ragebot").c_str(), &Globals::Settings::RageBot_Enabled);
             {
-                static bool ragebot_key_awaiting = false;
-                static bool ragebot_key_prev[0x100] = {};
                 const char* shown = ragebot_key_awaiting ? XS("press key...").c_str() : Orb_Key_Name(Globals::Settings::RageBot_Key);
                 if (ui::keybind_pill("ragebot_bind", ragebot_key_awaiting, shown))
                 {
