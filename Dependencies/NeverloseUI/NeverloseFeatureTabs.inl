@@ -971,9 +971,7 @@
                     gui.row_checkbox("Void Spam", &Globals::Settings::VoidSpam_Enabled);
                     row_keybind("Void Spam Key", &Globals::Settings::VoidSpam_Key, &Globals::Settings::VoidSpam_Mode, KbModeOrder::HoldToggle);
                     if (Globals::Settings::VoidSpam_Enabled) {
-                        row_float("Cycle Interval (ms)", &Globals::Settings::VoidSpam_Interval, 100.f, 5000.f, "%.0f");
-                        row_float("Click Interval (ms)", &Globals::Settings::VoidSpam_Click_Interval, 10.f, 250.f, "%.0f");
-                        row_float("Attack Duration (ms)", &Globals::Settings::VoidSpam_Attack_Duration, 50.f, 1000.f, "%.0f");
+                        row_float("Time Between Attacks (ms)", &Globals::Settings::VoidSpam_Interval, 100.f, 5000.f, "%.0f");
                         row_float("Target Height", &Globals::Settings::VoidSpam_Target_Height, -20.f, 20.f, "%.1f");
                     }
                     gui.row_checkbox("Bush Hide", &Globals::Settings::BushHide_Enabled);
