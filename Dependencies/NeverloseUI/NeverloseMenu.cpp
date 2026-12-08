@@ -635,7 +635,10 @@ static bool row_keybind(const char* label, int* key, int* mode = nullptr,
 
     bool hovered = false;
     const bool pressed = ImGui::ButtonBehavior(button, uid, &hovered, nullptr);
-    const bool right_clicked = mode && hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right);
+    // Right-click opens the mode menu only when not capturing. During capture it
+    // is a valid Mouse 2 bind.
+    const bool right_clicked = mode && hovered && !awaiting &&
+        ImGui::IsMouseClicked(ImGuiMouseButton_Right);
 
     ImDrawList* draw = window->DrawList;
     const float text_y = row.Min.y + (row_h - ImGui::GetFontSize()) * 0.5f;
@@ -648,13 +651,10 @@ static bool row_keybind(const char* label, int* key, int* mode = nullptr,
                   awaiting ? gui.accent_color.to_im_color() : gui.text.to_im_color(), caption);
 
     static int armed_id = -2;
+    static bool key_prev[256] = {};
     bool changed = false;
-    if (pressed) {
-        awaiting_key() = awaiting ? -1 : (int)uid;
-        armed_id = -2;
-    }
-    if (right_clicked && awaiting_key() == (int)uid) {
-        awaiting_key() = -1;
+    if (pressed && !awaiting) {
+        awaiting_key() = (int)uid;
         armed_id = -2;
     }
 
@@ -730,24 +730,31 @@ static bool row_keybind(const char* label, int* key, int* mode = nullptr,
 
     if (awaiting_key() == (int)uid && !ImGui::GetIO().WantTextInput) {
         if (armed_id != (int)uid) {
+            // Arm after the click that opened capture so that click is not
+            // immediately assigned as Mouse 1.
             armed_id = (int)uid;
-        } else if ((::GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0) {
-            *key = 0;
-            awaiting_key() = -1;
-            armed_id = -2;
-            changed = true;
+            for (int vk = 1; vk <= 254; ++vk)
+                key_prev[vk] = (::GetAsyncKeyState(vk) & 0x8000) != 0;
         } else {
-            for (int vk = 1; vk <= 254; ++vk) {
-                if (vk == VK_LBUTTON || vk == VK_RBUTTON || vk == VK_MBUTTON ||
-                    vk == VK_XBUTTON1 || vk == VK_XBUTTON2 || vk == VK_ESCAPE)
-                    continue;
-                if ((::GetAsyncKeyState(vk) & 0x8000) == 0)
-                    continue;
-                *key = vk;
+            const bool escape_down = (::GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+            if (escape_down && !key_prev[VK_ESCAPE]) {
+                *key = 0;
                 awaiting_key() = -1;
                 armed_id = -2;
                 changed = true;
-                break;
+            } else {
+                for (int vk = 1; vk <= 254; ++vk) {
+                    const bool down = (::GetAsyncKeyState(vk) & 0x8000) != 0;
+                    const bool pressed_now = down && !key_prev[vk];
+                    key_prev[vk] = down;
+                    if (!pressed_now || vk == VK_ESCAPE)
+                        continue;
+                    *key = vk; // includes Mouse 1..5 (VK 1..6)
+                    awaiting_key() = -1;
+                    armed_id = -2;
+                    changed = true;
+                    break;
+                }
             }
         }
     }
