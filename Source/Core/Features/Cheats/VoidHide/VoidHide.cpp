@@ -91,13 +91,78 @@ namespace
         return cur;
     }
 
+    // Roblox's primitive CFrame is a 3x3 rotation matrix followed by
+    // its position (9 floats + 3 floats = 0x30 bytes). Position begins at
+    // CFrame + 0x24, matching Offsets::Primitive::Position (0xD4).
+    struct PrimitiveCFrame
+    {
+        float rotation[9];
+        float position[3];
+    };
+    static_assert(sizeof(PrimitiveCFrame) == 0x30, "Unexpected Roblox CFrame layout");
+
+    bool Read_Primitive_CFrame(std::uint64_t prim, PrimitiveCFrame& frame)
+    {
+        if (!Ok_Ptr(prim) || !Driver || !Driver->Get_Handle())
+            return false;
+
+        frame = Driver->Read<PrimitiveCFrame>(prim + Offsets::Primitive::CFrame);
+        for (float value : frame.rotation)
+            if (!std::isfinite(value) || std::fabs(value) > 10.f)
+                return false;
+        return true;
+    }
+
     void Write_Pos(std::uint64_t prim, const SDK::Vector3& pos)
     {
         if (!Ok_Ptr(prim) || !Driver || !Driver->Get_Handle())
             return;
         if (!std::isfinite(pos.x) || !std::isfinite(pos.y) || !std::isfinite(pos.z))
             return;
-        Driver->Write<SDK::Vector3>(prim + Offsets::Primitive::Position, pos);
+
+        PrimitiveCFrame frame{};
+        if (Read_Primitive_CFrame(prim, frame))
+        {
+            frame.position[0] = pos.x;
+            frame.position[1] = pos.y;
+            frame.position[2] = pos.z;
+            Driver->Write<PrimitiveCFrame>(prim + Offsets::Primitive::CFrame, frame);
+        }
+        else
+        {
+            // Keep the previous safe fallback if the CFrame read is invalid.
+            Driver->Write<SDK::Vector3>(prim + Offsets::Primitive::Position, pos);
+        }
+    }
+
+    void Write_Pos_Smooth(std::uint64_t prim, const SDK::Vector3& target, float alpha)
+    {
+        if (!Ok_Ptr(prim) || !Driver || !Driver->Get_Handle())
+            return;
+        if (!std::isfinite(target.x) || !std::isfinite(target.y) || !std::isfinite(target.z))
+            return;
+
+        PrimitiveCFrame frame{};
+        if (!Read_Primitive_CFrame(prim, frame))
+        {
+            Write_Pos(prim, target);
+            return;
+        }
+
+        const SDK::Vector3 current{
+            frame.position[0], frame.position[1], frame.position[2]
+        };
+        if (!Is_Real_Pos(current))
+        {
+            Write_Pos(prim, target);
+            return;
+        }
+
+        alpha = std::clamp(alpha, 0.01f, 1.0f);
+        frame.position[0] = current.x + (target.x - current.x) * alpha;
+        frame.position[1] = current.y + (target.y - current.y) * alpha;
+        frame.position[2] = current.z + (target.z - current.z) * alpha;
+        Driver->Write<PrimitiveCFrame>(prim + Offsets::Primitive::CFrame, frame);
     }
 
     void Write_Vel(std::uint64_t prim, const SDK::Vector3& vel)
@@ -338,10 +403,12 @@ void RunService()
                 if (click_ms < 10.f) click_ms = 10.f;
                 if (click_ms > 250.f) click_ms = 250.f;
 
+                bool entered_attack_phase = false;
                 if (!spam_attack_phase &&
                     std::chrono::duration<float, std::milli>(now - spam_phase_start).count() >= cycle_ms)
                 {
                     spam_attack_phase = true;
+                    entered_attack_phase = true;
                     spam_phase_start = now;
                     spam_next_click = now + std::chrono::milliseconds(100);
                 }
@@ -360,11 +427,17 @@ void RunService()
 
                 if (spam_attack_phase)
                 {
+                    // Re-enter the world at the saved position first, then ease
+                    // the CFrame position toward the current target while
+                    // retaining the character's existing rotation.
+                    if (entered_attack_phase && spam_have)
+                        Write_Pos(prim, spam_last);
+
                     SDK::Vector3 target_position{};
                     if (Get_Aim_Target_Position(target_position))
                     {
                         target_position.y += Globals::Settings::VoidSpam_Target_Height;
-                        Write_Pos(prim, target_position);
+                        Write_Pos_Smooth(prim, target_position, 0.18f);
                         Write_Vel(prim, kZero);
 
                         if (now >= spam_next_click)
