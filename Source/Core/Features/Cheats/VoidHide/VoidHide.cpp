@@ -685,6 +685,7 @@ void RunService()
             }
             else if (spam_waiting_ground || spam_on)
             {
+                const auto now = std::chrono::steady_clock::now();
                 // Cancel setup or restore from the hidden phase. Restore physics first,
                 // then repeatedly write the saved standing position until verified.
                 if (spam_gravity_active && spam_gravity_address)
