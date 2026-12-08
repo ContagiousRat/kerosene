@@ -876,13 +876,10 @@ namespace ConfigManager
         WriteBool(XS("Settings").c_str(), XS("VoidSpam_Enabled").c_str(), Globals::Settings::VoidSpam_Enabled, path);
         WriteInt(XS("Settings").c_str(), XS("VoidSpam_Key").c_str(), Globals::Settings::VoidSpam_Key, path);
         WriteInt(XS("Settings").c_str(), XS("VoidSpam_Mode").c_str(), Globals::Settings::VoidSpam_Mode, path);
-        WriteFloat(XS("Settings").c_str(), XS("VoidSpam_Speed").c_str(), Globals::Settings::VoidSpam_Speed, path);
-        WriteBool(XS("Settings").c_str(), XS("RageBot_Enabled").c_str(), Globals::Settings::RageBot_Enabled, path);
-        WriteInt(XS("Settings").c_str(), XS("RageBot_Key").c_str(), Globals::Settings::RageBot_Key, path);
-        WriteInt(XS("Settings").c_str(), XS("RageBot_Mode").c_str(), Globals::Settings::RageBot_Mode, path);
-        WriteFloat(XS("Settings").c_str(), XS("RageBot_Click_Interval").c_str(), Globals::Settings::RageBot_Click_Interval, path);
-        WriteFloat(XS("Settings").c_str(), XS("RageBot_Attack_Duration").c_str(), Globals::Settings::RageBot_Attack_Duration, path);
-        WriteFloat(XS("Settings").c_str(), XS("RageBot_Target_Height").c_str(), Globals::Settings::RageBot_Target_Height, path);
+        WriteFloat(XS("Settings").c_str(), XS("VoidSpam_Interval").c_str(), Globals::Settings::VoidSpam_Interval, path);
+        WriteFloat(XS("Settings").c_str(), XS("VoidSpam_Click_Interval").c_str(), Globals::Settings::VoidSpam_Click_Interval, path);
+        WriteFloat(XS("Settings").c_str(), XS("VoidSpam_Attack_Duration").c_str(), Globals::Settings::VoidSpam_Attack_Duration, path);
+        WriteFloat(XS("Settings").c_str(), XS("VoidSpam_Target_Height").c_str(), Globals::Settings::VoidSpam_Target_Height, path);
 
         WriteBool(XS("Settings").c_str(), XS("BushHide_Enabled").c_str(), Globals::Settings::BushHide_Enabled, path);
         WriteInt(XS("Settings").c_str(), XS("BushHide_Key").c_str(), Globals::Settings::BushHide_Key, path);
@@ -1599,14 +1596,10 @@ namespace ConfigManager
         Globals::Settings::VoidSpam_Enabled = ReadBool(XS("Settings").c_str(), XS("VoidSpam_Enabled").c_str(), Globals::Settings::VoidSpam_Enabled, path);
         Globals::Settings::VoidSpam_Key = ReadInt(XS("Settings").c_str(), XS("VoidSpam_Key").c_str(), Globals::Settings::VoidSpam_Key, path);
         Globals::Settings::VoidSpam_Mode = ReadInt(XS("Settings").c_str(), XS("VoidSpam_Mode").c_str(), Globals::Settings::VoidSpam_Mode, path);
-        Globals::Settings::VoidSpam_Speed = ReadFloat(XS("Settings").c_str(), XS("VoidSpam_Speed").c_str(), Globals::Settings::VoidSpam_Speed, path);
-        Globals::Settings::RageBot_Enabled = ReadBool(XS("Settings").c_str(), XS("RageBot_Enabled").c_str(), Globals::Settings::RageBot_Enabled, path);
-        Globals::Settings::RageBot_Key = ReadInt(XS("Settings").c_str(), XS("RageBot_Key").c_str(), Globals::Settings::RageBot_Key, path);
-        Globals::Settings::RageBot_Mode = ReadInt(XS("Settings").c_str(), XS("RageBot_Mode").c_str(), Globals::Settings::RageBot_Mode, path);
-        if (Globals::Settings::RageBot_Mode < 0 || Globals::Settings::RageBot_Mode > 1) Globals::Settings::RageBot_Mode = 0;
-        Globals::Settings::RageBot_Click_Interval = ReadFloat(XS("Settings").c_str(), XS("RageBot_Click_Interval").c_str(), Globals::Settings::RageBot_Click_Interval, path);
-        Globals::Settings::RageBot_Attack_Duration = ReadFloat(XS("Settings").c_str(), XS("RageBot_Attack_Duration").c_str(), Globals::Settings::RageBot_Attack_Duration, path);
-        Globals::Settings::RageBot_Target_Height = ReadFloat(XS("Settings").c_str(), XS("RageBot_Target_Height").c_str(), Globals::Settings::RageBot_Target_Height, path);
+        Globals::Settings::VoidSpam_Interval = ReadFloat(XS("Settings").c_str(), XS("VoidSpam_Interval").c_str(), Globals::Settings::VoidSpam_Interval, path);
+        Globals::Settings::VoidSpam_Click_Interval = ReadFloat(XS("Settings").c_str(), XS("VoidSpam_Click_Interval").c_str(), Globals::Settings::VoidSpam_Click_Interval, path);
+        Globals::Settings::VoidSpam_Attack_Duration = ReadFloat(XS("Settings").c_str(), XS("VoidSpam_Attack_Duration").c_str(), Globals::Settings::VoidSpam_Attack_Duration, path);
+        Globals::Settings::VoidSpam_Target_Height = ReadFloat(XS("Settings").c_str(), XS("VoidSpam_Target_Height").c_str(), Globals::Settings::VoidSpam_Target_Height, path);
 
         Globals::Settings::BushHide_Enabled = ReadBool(XS("Settings").c_str(), XS("BushHide_Enabled").c_str(), Globals::Settings::BushHide_Enabled, path);
         Globals::Settings::BushHide_Key = ReadInt(XS("Settings").c_str(), XS("BushHide_Key").c_str(), Globals::Settings::BushHide_Key, path);
