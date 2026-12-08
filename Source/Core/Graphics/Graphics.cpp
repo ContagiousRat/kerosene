@@ -592,6 +592,8 @@ void Graphics::Start_Render()
     static bool last_explorer_mouse = false;
     const bool want_text = Running && ImGui::GetCurrentContext() &&
         (ImGui::GetIO().WantTextInput || ui::feature_search_open);
+    if (Running)
+        ::ClipCursor(nullptr);
     if (!style_init || last_menu_open != Running || last_spotify_mouse != spotify_mouse
         || last_explorer_mouse != explorer_mouse || last_want_text != want_text)
     {
@@ -609,6 +611,12 @@ void Graphics::Start_Render()
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
         if (Running && !last_menu_open)
         {
+            // Release game cursor clipping and make the cursor visible while the menu is open.
+            ::ClipCursor(nullptr);
+            for (int i = 0; i < 16 && ::ShowCursor(TRUE) < 0; ++i) {}
+            if (::GetCapture() == Detail->Window)
+                ::ReleaseCapture();
+
             // Instant shell — no fade-from-0 (that was ~0.7s of perceived open lag).
             ui::menu_shell_alpha = 1.f;
             ui::tab_page_alpha = 1.f;
