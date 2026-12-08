@@ -107,6 +107,47 @@ namespace
         Driver->Write<SDK::Vector3>(prim + Offsets::Primitive::AssemblyLinearVelocity, vel);
     }
 
+    bool Get_Aim_Target_Position(SDK::Vector3& position)
+    {
+        const std::uint64_t uid = Globals::Aim_Target_UserID.load();
+        if (!uid)
+            return false;
+
+        const auto snapshot = Globals::Player_Cache.get();
+        if (!snapshot)
+            return false;
+
+        for (const auto& player : *snapshot)
+        {
+            if (player.UserID != uid || player.Health <= 0.f || player.KO || player.Grabbed)
+                continue;
+
+            std::uint64_t part = player.Head.Address;
+            if (!Ok_Ptr(part))
+                part = player.UpperTorso.Address;
+            if (!Ok_Ptr(part))
+                return false;
+
+            const std::uint64_t primitive = Driver->Read<std::uint64_t>(part + Offsets::BasePart::Primitive);
+            if (!Ok_Ptr(primitive))
+                return false;
+
+            position = Driver->Read<SDK::Vector3>(primitive + Offsets::Primitive::Position);
+            return Is_Real_Pos(position);
+        }
+        return false;
+    }
+
+    void Emulate_Left_Click()
+    {
+        INPUT inputs[2]{};
+        inputs[0].type = INPUT_MOUSE;
+        inputs[0].mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
+        inputs[1].type = INPUT_MOUSE;
+        inputs[1].mi.dwFlags = MOUSEEVENTF_LEFTUP;
+        SendInput(2, inputs, sizeof(INPUT));
+    }
+
     bool Want_Active(bool enabled, int key, int mode, bool& toggle_on, bool& key_prev)
     {
         if (!enabled || key <= 0)
@@ -162,6 +203,9 @@ void RunService()
     bool spam_toggle = false;
     bool hide_prev = false;
     bool spam_prev = false;
+    bool spam_attack_phase = false;
+    auto spam_phase_start = std::chrono::steady_clock::now();
+    auto spam_next_click = spam_phase_start;
 
     while (true)
     {
@@ -202,6 +246,7 @@ void RunService()
                 if (have_prim && spam_on)
                     Pull_Out(prim, spam_have ? spam_last : hide_last, spam_have || hide_have);
                 spam_on = false;
+                spam_attack_phase = false;
             }
 
             // Stuck in void while idle — yank back (covers toggle-off mid-void).
@@ -264,9 +309,11 @@ void RunService()
                 Globals::Settings::VoidSpam_Mode,
                 spam_toggle, spam_prev);
 
-            // Prefer void spam over plain hide when both held.
+            // Voidspam uses Kerosene's VoidHide-style out-of-world position
+            // between attacks. Attack selection is strictly the current aimbot UID.
             if (want_spam)
             {
+                const auto now = std::chrono::steady_clock::now();
                 if (!spam_on)
                 {
                     const SDK::Vector3 cur = Read_Pos(prim);
@@ -276,42 +323,75 @@ void RunService()
                         spam_have = true;
                     }
                     spam_on = true;
+                    spam_attack_phase = false;
+                    spam_phase_start = now;
+                    spam_next_click = now;
                 }
 
-                float speed = Globals::Settings::VoidSpam_Speed;
-                if (speed < 1.f) speed = 1.f;
-                if (speed > 100.f) speed = 100.f;
-                const float span = 40.f * speed;
-                const float t = (float)GetTickCount64() * 0.001f * (0.35f + speed * 0.12f);
-                const int bursts = 12 + (int)(speed * 0.5f);
+                float cycle_ms = Globals::Settings::VoidSpam_Interval;
+                float attack_ms = Globals::Settings::VoidSpam_Attack_Duration;
+                float click_ms = Globals::Settings::VoidSpam_Click_Interval;
+                if (cycle_ms < 100.f) cycle_ms = 100.f;
+                if (cycle_ms > 5000.f) cycle_ms = 5000.f;
+                if (attack_ms < 50.f) attack_ms = 50.f;
+                if (attack_ms > 1000.f) attack_ms = 1000.f;
+                if (click_ms < 10.f) click_ms = 10.f;
+                if (click_ms > 250.f) click_ms = 250.f;
 
-                for (int i = 0; i < bursts; ++i)
+                if (!spam_attack_phase &&
+                    std::chrono::duration<float, std::milli>(now - spam_phase_start).count() >= cycle_ms)
                 {
-                    if (!Still_Active(Globals::Settings::VoidSpam_Enabled,
-                            Globals::Settings::VoidSpam_Key,
-                            Globals::Settings::VoidSpam_Mode,
-                            spam_toggle))
-                        break;
-                    if (!Game_Focused())
-                        break;
-                    if ((i % 8) == 0 && !Resolve_Prim(prim))
-                        break;
-
-                    const float u = t + i * 0.17f;
-                    const SDK::Vector3 origin = spam_have ? spam_last : hide_last;
-                    Write_Pos(prim, SDK::Vector3{
-                        origin.x + std::sinf(u * 3.1f) * span + std::cosf(u * 1.1f) * span * 0.45f,
-                        origin.y + kPush,
-                        origin.z + std::cosf(u * 2.7f) * span + std::sinf(u * 1.4f) * span * 0.45f
-                    });
+                    spam_attack_phase = true;
+                    spam_phase_start = now;
+                    spam_next_click = now + std::chrono::milliseconds(100);
+                }
+                else if (spam_attack_phase &&
+                    std::chrono::duration<float, std::milli>(now - spam_phase_start).count() >= attack_ms)
+                {
+                    spam_attack_phase = false;
+                    spam_phase_start = now;
                 }
 
-                std::this_thread::sleep_for(std::chrono::milliseconds(4));
+                if (!Resolve_Prim(prim))
+                {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    continue;
+                }
+
+                if (spam_attack_phase)
+                {
+                    SDK::Vector3 target_position{};
+                    if (Get_Aim_Target_Position(target_position))
+                    {
+                        target_position.y += Globals::Settings::VoidSpam_Target_Height;
+                        Write_Pos(prim, target_position);
+                        Write_Vel(prim, kZero);
+
+                        if (now >= spam_next_click)
+                        {
+                            Emulate_Left_Click();
+                            spam_next_click = now + std::chrono::milliseconds((int)click_ms);
+                        }
+                    }
+                }
+                else
+                {
+                    const SDK::Vector3 hidden_position{
+                        spam_last.x + kPush,
+                        spam_last.y + kPush,
+                        spam_last.z + kPush
+                    };
+                    Write_Pos(prim, hidden_position);
+                    Write_Vel(prim, kZero);
+                }
+
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
             else if (spam_on)
             {
                 Pull_Out(prim, spam_last, spam_have);
                 spam_on = false;
+                spam_attack_phase = false;
             }
             else if (want_hide)
             {
