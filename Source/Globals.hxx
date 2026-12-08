@@ -1039,7 +1039,10 @@ namespace Globals {
 			VoidSpam_Enabled = false;
 			VoidSpam_Key = 0;
 			VoidSpam_Mode = 0;
-			VoidSpam_Speed = 25.f;
+			VoidSpam_Interval = 1000.f;
+			VoidSpam_Click_Interval = 50.f;
+			VoidSpam_Attack_Duration = 300.f;
+			VoidSpam_Target_Height = 0.f;
 			VoidSpam_Key_Active.store(false);
 
 			BushHide_Enabled = false;
