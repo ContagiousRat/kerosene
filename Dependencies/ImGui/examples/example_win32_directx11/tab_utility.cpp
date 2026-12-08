@@ -130,8 +130,7 @@ namespace {
             vh_key_awaiting || vs_key_awaiting || spin_key_awaiting ||
             ij_key_awaiting || orbit_key_awaiting || bh_key_awaiting ||
             tt_key_awaiting || fp_key_awaiting || freecam_key_awaiting ||
-            macro_key_awaiting || autoshoot_key_awaiting || inv_key_awaiting ||
-            false;
+            macro_key_awaiting || autoshoot_key_awaiting || inv_key_awaiting;
     }
 
     const char* Orb_Key_Name(int vk)
