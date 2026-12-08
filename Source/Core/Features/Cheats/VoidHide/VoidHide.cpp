@@ -631,12 +631,23 @@ void RunService()
                         }
                         else
                         {
-                            Write_Teleport(prim, spam_last, spam_original_rotation);
+                            // If the target is unavailable during an attack window,
+                            // remain at the VoidHide position.
+                            Write_Pos(prim, SDK::Vector3{
+                                spam_last.x + kPush,
+                                spam_last.y + kPush,
+                                spam_last.z + kPush
+                            });
                         }
                     }
                     else
                     {
-                        Write_Teleport(prim, spam_last, spam_original_rotation);
+                        // Between attacks, stay at the same pushed-out position as VoidHide.
+                        Write_Pos(prim, SDK::Vector3{
+                            spam_last.x + kPush,
+                            spam_last.y + kPush,
+                            spam_last.z + kPush
+                        });
                     }
                 }
 
