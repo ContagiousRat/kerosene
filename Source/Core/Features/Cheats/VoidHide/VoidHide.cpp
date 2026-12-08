@@ -575,66 +575,26 @@ void RunService()
                 Globals::Settings::VoidSpam_Mode,
                 spam_toggle, spam_prev);
 
-            // Obscyra-style setup: stand on the nearest floor, wait for grounded,
-            // then lie sideways 5.5 studs below it with gravity and collisions disabled.
+            // Visible-position Voidspam: no underground setup, gravity changes,
+            // or noclip. Save the current position, then alternate between the
+            // saved position and the current aimbot target during the attack window.
             if (want_spam)
             {
                 const auto now = std::chrono::steady_clock::now();
-                if (!spam_on && !spam_waiting_ground)
+                if (!spam_on)
                 {
                     spam_last = Read_Pos(prim);
                     spam_have = Is_Real_Pos(spam_last);
-                    spam_original_rotation = Driver->Read<SDK::Matrix3>(
-                        prim + Offsets::Primitive::Rotation);
-                    spam_active_rotation = spam_original_rotation;
-                    spam_waiting_ground = spam_have;
-                    spam_ground_set = false;
-                    spam_next_ground_search = now;
-                }
-
-                if (spam_waiting_ground && !spam_on && now >= spam_next_ground_search)
-                {
-                    SDK::Vector3 current_position = Read_Pos(prim);
-                    if (!spam_ground_set && Find_Ground_Surface(current_position, spam_ground_position))
+                    if (spam_have)
                     {
-                        spam_ground_set = true;
-                        spam_ground_time = now;
-                    }
-                    if (spam_ground_set)
-                        Write_Teleport(prim, spam_ground_position, spam_original_rotation);
-
-                    if (spam_ground_set &&
-                        now - spam_ground_time >= std::chrono::milliseconds(150) &&
-                        std::fabs(current_position.y - spam_ground_position.y) <= 2.5f &&
-                        Local_Grounded())
-                    {
-                        spam_last = Read_Pos(prim);
                         spam_original_rotation = Driver->Read<SDK::Matrix3>(
                             prim + Offsets::Primitive::Rotation);
-                        spam_active_rotation = Rotate_Sideways(spam_original_rotation);
-                        spam_intermission_position = spam_last;
-                        spam_intermission_position.y -= 5.5f;
-
-                        if (Read_Gravity(spam_original_gravity, spam_gravity_address))
-                        {
-                            if (spam_original_gravity <= 0.f)
-                                spam_original_gravity = 196.2f;
-                            Driver->Write<float>(spam_gravity_address, 0.f);
-                            spam_gravity_active = true;
-                        }
-                        spam_collision_flags.clear();
-                        Set_Local_Noclip(true, spam_collision_flags);
-                        spam_noclip_restored = false;
-                        Write_Teleport(prim, spam_intermission_position, spam_active_rotation);
-                        spam_waiting_ground = false;
+                        spam_active_rotation = spam_original_rotation;
                         spam_on = true;
                         spam_attack_phase = false;
                         spam_phase_start = now;
                         spam_next_click = now + std::chrono::milliseconds(100);
                     }
-                    if (spam_ground_set && now - spam_ground_time > std::chrono::milliseconds(1500))
-                        spam_ground_set = false;
-                    spam_next_ground_search = now + std::chrono::milliseconds(100);
                 }
 
                 if (spam_on)
@@ -669,74 +629,26 @@ void RunService()
                                 spam_next_click = now + std::chrono::milliseconds(50);
                             }
                         }
+                        else
+                        {
+                            Write_Teleport(prim, spam_last, spam_original_rotation);
+                        }
                     }
                     else
                     {
-                        Write_Teleport(prim, spam_intermission_position, spam_active_rotation);
+                        Write_Teleport(prim, spam_last, spam_original_rotation);
                     }
-                }
-                else if (!spam_waiting_ground)
-                {
-                    spam_waiting_ground = true;
-                    spam_next_ground_search = now;
                 }
 
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
-            else if (spam_waiting_ground || spam_on)
+            else if (spam_on)
             {
-                const auto now = std::chrono::steady_clock::now();
-                // Cancel setup or restore from the hidden phase. Restore physics first,
-                // then repeatedly write the saved standing position until verified.
-                if (spam_gravity_active && spam_gravity_address)
-                {
-                    Driver->Write<float>(spam_gravity_address, spam_original_gravity);
-                    spam_gravity_active = false;
-                }
-                if (!spam_noclip_restored)
-                {
-                    Restore_Local_Noclip(spam_collision_flags);
-                    spam_noclip_restored = true;
-                }
-                if (!spam_restoring)
-                {
-                    spam_restoring = true;
-                    spam_restore_start = now;
-                    spam_restore_started = now;
-                    spam_return_stable = 0;
-                }
-
+                // Restore the saved visible position when Voidspam is released.
                 Write_Teleport(prim, spam_last, spam_original_rotation);
-                const SDK::Vector3 actual = Read_Pos(prim);
-                const SDK::Vector3 velocity = Driver->Read<SDK::Vector3>(
-                    prim + Offsets::Primitive::AssemblyLinearVelocity);
-                const bool position_ok = std::fabs(actual.x - spam_last.x) <= 2.f &&
-                    std::fabs(actual.z - spam_last.z) <= 2.f &&
-                    std::fabs(actual.y - spam_last.y) <= 3.5f;
-                const bool velocity_ok = std::fabs(velocity.x) <= 1.5f &&
-                    std::fabs(velocity.y) <= 1.5f && std::fabs(velocity.z) <= 1.5f;
-                if (now - spam_restore_start >= std::chrono::milliseconds(500))
-                {
-                    if (position_ok && Local_Grounded() && velocity_ok)
-                        ++spam_return_stable;
-                    else
-                        spam_return_stable = 0;
-                    if (spam_return_stable >= 3 ||
-                        (position_ok && now - spam_restore_started >= std::chrono::seconds(2)))
-                    {
-                        spam_on = false;
-                        spam_waiting_ground = false;
-                        spam_ground_set = false;
-                        spam_restoring = false;
-                        spam_attack_phase = false;
-                        spam_have = false;
-                        spam_return_stable = 0;
-                    }
-                    else
-                    {
-                        spam_restore_start = now;
-                    }
-                }
+                spam_on = false;
+                spam_attack_phase = false;
+                spam_have = false;
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
             else if (want_hide)
