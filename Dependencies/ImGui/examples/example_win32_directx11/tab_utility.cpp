@@ -1313,10 +1313,8 @@ void ui::tabs::utility(const TabCategory tab)
             }
             if (Globals::Settings::VoidSpam_Enabled)
             {
-                ImGui::SliderFloat(XS("cycle interval").c_str(), &Globals::Settings::VoidSpam_Interval, 100.f, 5000.f, XS("%.0f ms").c_str());
-                ImGui::SliderFloat(XS("click interval").c_str(), &Globals::Settings::VoidSpam_Click_Interval, 10.f, 250.f, XS("%.0f ms").c_str());
-                ImGui::SliderFloat(XS("attack duration").c_str(), &Globals::Settings::VoidSpam_Attack_Duration, 50.f, 1000.f, XS("%.0f ms").c_str());
-                ImGui::SliderFloat(XS("target height").c_str(), &Globals::Settings::VoidSpam_Target_Height, -10.f, 10.f, XS("%.1f").c_str());
+                ImGui::SliderFloat(XS("time between attacks").c_str(), &Globals::Settings::VoidSpam_Interval, 100.f, 5000.f, XS("%.0f ms").c_str());
+                ImGui::SliderFloat(XS("target height").c_str(), &Globals::Settings::VoidSpam_Target_Height, -20.f, 20.f, XS("%.1f").c_str());
             }
 
             ui::align_toggle_row();
