@@ -120,6 +120,16 @@ namespace {
         }
     }
 
+    bool Util_Is_Any_Key_Awaiting()
+    {
+        return aa_key_awaiting || desync_key_awaiting || tp_key_awaiting ||
+            vh_key_awaiting || vs_key_awaiting || spin_key_awaiting ||
+            ij_key_awaiting || orbit_key_awaiting || bh_key_awaiting ||
+            tt_key_awaiting || fp_key_awaiting || freecam_key_awaiting ||
+            macro_key_awaiting || autoshoot_key_awaiting || inv_key_awaiting ||
+            (Globals::Settings::RageBot_Enabled && ragebot_key_awaiting);
+    }
+
     const char* Orb_Key_Name(int vk)
     {
         static char buf[64];
@@ -524,6 +534,8 @@ void ui::tabs::utility(const TabCategory tab)
     static int utility_sub = 0; // 0 Utility, 1 Rage
     static std::string utility_subtabs_s[] = { XS("Utility"), XS("Rage") }; static const char* utility_subtabs[] = { utility_subtabs_s[0].c_str(), utility_subtabs_s[1].c_str() };
     ui::draw_tab_toolbar(utility_subtabs, 2, &utility_sub);
+    const bool key_capture_block_ui = Util_Is_Any_Key_Awaiting();
+    ImGui::BeginDisabled(key_capture_block_ui);
 
     if (utility_sub == 0)
     {
@@ -1477,6 +1489,8 @@ void ui::tabs::utility(const TabCategory tab)
         ui::autofit_child_height(XS("utility_rage_main").c_str(), &rage_h, 40);
     }
     ImGui::PopStyleVar();
+
+    ImGui::EndDisabled();
 
     Aa_Update_Key_Input();
     Desync_Update_Key_Input();
