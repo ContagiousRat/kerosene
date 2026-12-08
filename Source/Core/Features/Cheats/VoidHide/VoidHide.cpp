@@ -120,19 +120,17 @@ namespace
         if (!std::isfinite(pos.x) || !std::isfinite(pos.y) || !std::isfinite(pos.z))
             return;
 
+        // Void Hide must move the character through the complete primitive
+        // CFrame. Do not fall back to a position-only write: if the CFrame
+        // cannot be read safely, skip this teleport instead.
         PrimitiveCFrame frame{};
-        if (Read_Primitive_CFrame(prim, frame))
-        {
-            frame.position[0] = pos.x;
-            frame.position[1] = pos.y;
-            frame.position[2] = pos.z;
-            Driver->Write<PrimitiveCFrame>(prim + Offsets::Primitive::CFrame, frame);
-        }
-        else
-        {
-            // Keep the previous safe fallback if the CFrame read is invalid.
-            Driver->Write<SDK::Vector3>(prim + Offsets::Primitive::Position, pos);
-        }
+        if (!Read_Primitive_CFrame(prim, frame))
+            return;
+
+        frame.position[0] = pos.x;
+        frame.position[1] = pos.y;
+        frame.position[2] = pos.z;
+        Driver->Write<PrimitiveCFrame>(prim + Offsets::Primitive::CFrame, frame);
     }
 
     void Write_Pos_Smooth(std::uint64_t prim, const SDK::Vector3& target, float alpha)
