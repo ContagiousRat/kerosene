@@ -431,6 +431,7 @@ void ui::initialize_fonts()
 			XS("lucide.ttf").c_str(),
 			XS("Fonts\\lucide.ttf").c_str(),
 			XS("Dependencies\\Fonts\\lucide.ttf").c_str(),
+			XS("..\\Dependencies\\Fonts\\lucide.ttf").c_str(),
 			XS("..\\chronic\\Dependencies\\Fonts\\lucide.ttf").c_str(),
 			XS("chronic\\Dependencies\\Fonts\\lucide.ttf").c_str(),
 			XS("..\\kerosene\\Dependencies\\Fonts\\lucide.ttf").c_str(),
@@ -439,12 +440,26 @@ void ui::initialize_fonts()
 		for (const char* rel : candidates)
 		{
 			const std::string full = dir + rel;
-			font.lucide = io.Fonts->AddFontFromFileTTF(full.c_str(), 14.0f, &icon_cfg, kLucideSearchRange);
-			if (font.lucide)
-				break;
-			font.lucide = io.Fonts->AddFontFromFileTTF(rel, 14.0f, &icon_cfg, kLucideSearchRange);
-			if (font.lucide)
-				break;
+
+			// ImGui asserts inside AddFontFromFileTTF when the file cannot be opened.
+			// Check candidates first so missing optional paths never abort startup.
+			const DWORD full_attrs = GetFileAttributesA(full.c_str());
+			if (full_attrs != INVALID_FILE_ATTRIBUTES &&
+				(full_attrs & FILE_ATTRIBUTE_DIRECTORY) == 0)
+			{
+				font.lucide = io.Fonts->AddFontFromFileTTF(full.c_str(), 14.0f, &icon_cfg, kLucideSearchRange);
+				if (font.lucide)
+					break;
+			}
+
+			const DWORD rel_attrs = GetFileAttributesA(rel);
+			if (rel_attrs != INVALID_FILE_ATTRIBUTES &&
+				(rel_attrs & FILE_ATTRIBUTE_DIRECTORY) == 0)
+			{
+				font.lucide = io.Fonts->AddFontFromFileTTF(rel, 14.0f, &icon_cfg, kLucideSearchRange);
+				if (font.lucide)
+					break;
+			}
 		}
 	}
 
