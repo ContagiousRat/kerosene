@@ -585,6 +585,14 @@ namespace Globals {
 		inline float VoidSpam_Speed = 25.f;
 		inline std::atomic<bool> VoidSpam_Key_Active = false;
 
+		// Aimbot-locked rage feature (UI/config state).
+		inline bool RageBot_Enabled = false;
+		inline int RageBot_Key = 0;
+		inline int RageBot_Mode = 0; // 0 hold, 1 toggle
+		inline float RageBot_Click_Interval = 50.f;
+		inline float RageBot_Attack_Duration = 300.f;
+		inline float RageBot_Target_Height = 0.f;
+
 		inline bool BushHide_Enabled = false;
 		inline int BushHide_Key = 0;
 		inline int BushHide_Mode = 0; // 0 hold, 1 toggle
