@@ -764,7 +764,9 @@ bool key_pill(const char* id, int* key) {
     const bool pressed = ImGui::ButtonBehavior(ImRect(p_min, p_max), iid, &hovered, &held);
     if (pressed) {
         if (st.swallow) st.swallow = false;
-        else            waiting = !waiting;
+        else if (!waiting) waiting = true;
+        // If already waiting, keep capture active. This click can itself be
+        // the requested mouse-button bind (including Mouse 1 or Mouse 2).
     }
     else if (st.swallow && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
         st.swallow = false;   // se solto fuera de la pastilla: no hay release que comer
@@ -778,13 +780,15 @@ bool key_pill(const char* id, int* key) {
 
     if (waiting) {
         g_key_capture_frame = ImGui::GetFrameCount();
-        if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+        // Only accept input on a frame after capture was already active. The
+        // click used to open the pill must not auto-bind Mouse 1.
+        if (was_waiting && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
             *key = 0; waiting = false; changed = true;
         }
-        else {
-            // Los botones del raton se asignan tambien con el cursor encima de la
-            // pastilla: pedir que lo sacaras fuera para poder poner Mouse 1 no lo
-            // adivina nadie.
+        else if (was_waiting) {
+            // The five mouse buttons are captured by ImGui's mouse-click
+            // state; right-click while waiting binds Mouse 2 rather than
+            // clearing the current assignment.
             const int vk_map[] = { VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2 };
             for (int i = 0; i < IM_ARRAYSIZE(vk_map) && waiting; i++)
                 if (ImGui::IsMouseClicked(i)) {
