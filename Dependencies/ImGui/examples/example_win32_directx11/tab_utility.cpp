@@ -104,8 +104,30 @@ namespace {
     {
         if (!*awaiting)
             return;
+
+        // ImGui receives mouse-button edges reliably even when the UI is disabled
+        // during capture. Map its five supported buttons to Win32 virtual keys.
+        const ImGuiIO& io = ImGui::GetIO();
+        const int mouse_vk[5] = {
+            VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2
+        };
+        for (int button = 0; button < 5; ++button)
+        {
+            if (io.MouseClicked[button])
+            {
+                *out_key = mouse_vk[button];
+                *awaiting = false;
+                return;
+            }
+        }
+
         for (int vk = 0x01; vk <= 0xA5; ++vk)
         {
+            // Mouse buttons are handled from ImGui's click-edge data above.
+            if (vk == VK_LBUTTON || vk == VK_RBUTTON || vk == VK_MBUTTON ||
+                vk == VK_XBUTTON1 || vk == VK_XBUTTON2)
+                continue;
+
             const bool down = (GetAsyncKeyState(vk) & 0x8000) != 0;
             if (down && !prev[vk])
             {
