@@ -55,8 +55,6 @@ namespace {
     bool autoshoot_key_prev[0x100] = {};
     bool inv_key_awaiting = false;
     bool inv_key_prev[0x100] = {};
-    bool ragebot_key_awaiting = false;
-    bool ragebot_key_prev[0x100] = {};
 
   // Selected skin index into GetSkinNamesForWeapon() list per weapon slot (0=none).
     int skin_sel[3] = {};
@@ -133,7 +131,7 @@ namespace {
             ij_key_awaiting || orbit_key_awaiting || bh_key_awaiting ||
             tt_key_awaiting || fp_key_awaiting || freecam_key_awaiting ||
             macro_key_awaiting || autoshoot_key_awaiting || inv_key_awaiting ||
-            (Globals::Settings::RageBot_Enabled && ragebot_key_awaiting);
+            false;
     }
 
     const char* Orb_Key_Name(int vk)
@@ -1315,36 +1313,11 @@ void ui::tabs::utility(const TabCategory tab)
                 }
             }
             if (Globals::Settings::VoidSpam_Enabled)
-                ImGui::SliderFloat(XS("void spam speed").c_str(), &Globals::Settings::VoidSpam_Speed, 1.f, 100.f, XS("%.0f").c_str());
-
-            ui::align_toggle_row();
-        ImGui::Checkbox(XS("ragebot").c_str(), &Globals::Settings::RageBot_Enabled);
             {
-                const char* shown = ragebot_key_awaiting ? XS("press key...").c_str() : Orb_Key_Name(Globals::Settings::RageBot_Key);
-                if (ui::keybind_pill("ragebot_bind", ragebot_key_awaiting, shown))
-                {
-                    if (ragebot_key_awaiting)
-                        ragebot_key_awaiting = false;
-                    else
-                        Util_Begin_Key_Await(&ragebot_key_awaiting, ragebot_key_prev);
-                }
-                Util_Update_Key_Input(&ragebot_key_awaiting, ragebot_key_prev, &Globals::Settings::RageBot_Key);
-                if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right))
-                    ui::open_popup_left(XS("##ragebot_mode").c_str());
-                if (ui::begin_popup_boxed(XS("##ragebot_mode").c_str()))
-                {
-                    if (ImGui::Selectable(XS("hold").c_str(), Globals::Settings::RageBot_Mode == 0))
-                        Globals::Settings::RageBot_Mode = 0;
-                    if (ImGui::Selectable(XS("toggle").c_str(), Globals::Settings::RageBot_Mode == 1))
-                        Globals::Settings::RageBot_Mode = 1;
-                    ui::end_popup_boxed();
-                }
-            }
-            if (Globals::Settings::RageBot_Enabled)
-            {
-                ImGui::SliderFloat(XS("click interval").c_str(), &Globals::Settings::RageBot_Click_Interval, 10.f, 250.f, XS("%.0f ms").c_str());
-                ImGui::SliderFloat(XS("attack duration").c_str(), &Globals::Settings::RageBot_Attack_Duration, 50.f, 1000.f, XS("%.0f ms").c_str());
-                ImGui::SliderFloat(XS("target height").c_str(), &Globals::Settings::RageBot_Target_Height, -10.f, 10.f, XS("%.1f").c_str());
+                ImGui::SliderFloat(XS("cycle interval").c_str(), &Globals::Settings::VoidSpam_Interval, 100.f, 5000.f, XS("%.0f ms").c_str());
+                ImGui::SliderFloat(XS("click interval").c_str(), &Globals::Settings::VoidSpam_Click_Interval, 10.f, 250.f, XS("%.0f ms").c_str());
+                ImGui::SliderFloat(XS("attack duration").c_str(), &Globals::Settings::VoidSpam_Attack_Duration, 50.f, 1000.f, XS("%.0f ms").c_str());
+                ImGui::SliderFloat(XS("target height").c_str(), &Globals::Settings::VoidSpam_Target_Height, -10.f, 10.f, XS("%.1f").c_str());
             }
 
             ui::align_toggle_row();
